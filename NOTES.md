@@ -36,7 +36,7 @@ Living notes for the digital poker run project. Updated as we go, newest log ent
 - Reveal timing: show card immediately or hide until the finish.
 - Swaps allowed or not.
 - Backup admin for the text line, so one person with a dead phone or no signal is not a single point of failure.
-- Tie break rule (e.g. high card draw).
+- Tie break rule: currently none, exact ties share a position (standard poker, suits don't count). Options if a single winner is needed: high card draw, earliest finish time (rewards speed, which a poker run isn't meant to), or split the prize.
 
 ## Planned rules and lockouts
 - One draw per hand per checkpoint (enforce in code since JSON has no constraints).
@@ -91,13 +91,16 @@ data.json
 - admin.py (router mounted in main.py at /admin): separate admin password (hash in config.json as admin_hash, set with `python set_admin.py`), session expires after 12h, 5 wrong passwords locks login for 60s. Phone friendly. Dashboard: event open/close switch (sets config event.status, hard lockout), manual roll form (boat ID + 5 char code, tolerant of case/spaces/dashes, calls draw.draw_card with method manual, shows the card and a "text back" line), checkpoints table (code, draw count, enable/disable), boats table (hand, phone, reset PIN shown once), recent draws plus /admin/draws full log (manual draws in bold). All admin routes redirect to /admin/login when not logged in.
 - Admin panel tested in a sandbox with a test harness (gating, roll incl. repeat/bad boat/bad code, closed event, disabled checkpoint, PIN reset, lockout, expiry, missing admin_hash). Not yet run on the real folder. To use: `python set_admin.py`, then restart main.py once (main.py now includes the admin router).
 
+- ranking.py: poker hand ranking. best_hand(cards) = best 5 of the cards held (needs 5+ cards, so 5+ checkpoints), evaluate/describe give e.g. "Pair of Kings", "Full house, Kings over Fours", "Royal flush". Ace low straight (wheel) handled, suits never break ties, exactly equal hands share a position (shown as =1, =2). leaderboard(data) returns ranked boats plus a "still collecting" list (under 5 cards). Verified against all 2,598,960 five card hands (counts match the textbook table) plus tiebreak and best-of-7 cases.
+- admin.py: /admin/leaderboard (admin only, linked at top of the dashboard). Ranks every boat with 5+ cards, marks provisional ones as "n/N cards so far", lists boats still collecting. Not shown to boats yet.
+
 ## Next steps
 1. Settle the open decisions above.
 2. Done: {} in data.json, starter config.json. Change base_url in config.json, then run generate_qr.py.
 3. Done: boat registration (add_boat.py) and login. Next: install deps, run the server, test login from a phone.
 3b. Done: draw wired up (see draw.py). Next: run the server and test a draw from a phone.
 4. Done: admin panel (admin.py). Next: set admin password, run it, try a manual roll end to end.
-5. Add hand ranking and leaderboard.
+5. Done: hand ranking and admin leaderboard (ranking.py). Next: decide the tie break and whether boats/public see a leaderboard or their own hand name (tied to the reveal timing decision).
 6. Dry run on land, then field test signal at checkpoints.
 
 ## Log
@@ -109,5 +112,6 @@ data.json
 - Wrote generate_qr.py (tokens, short codes, printable QR pages), starter config.json, {} in data.json.
 - Wrote draw.py and the /s/{token} draw button + POST route. Reveal timing defaulted to immediate, event window optional.
 - Wrote admin.py (event switch, manual roll, checkpoint toggles, boats and PIN reset, draw log) and set_admin.py; hooked into main.py with include_router.
+- Wrote ranking.py and /admin/leaderboard (dad asked for hand ranking).
 - Wrote login system in main.py (persistent 7 day cookie session), store.py, add_boat.py, requirements.txt.
 - Project moved to GitHub (Waikato-Poker folder) after an SMB issue. Repaired: restored store.py (was missing), removed bogus `store` line from requirements.txt (that is a different PyPI package), added .gitignore (config.json, data.json, qr_pages/ hold secrets). config.json and data.json are not in the repo: recreate config.json (base_url, checkpoints, secret_key is auto added) and re-run generate_qr.py and add_boat.py on the new machine.

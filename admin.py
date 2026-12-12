@@ -16,6 +16,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 import draw
+import ranking
 import store
 
 router = APIRouter(prefix="/admin")
@@ -309,6 +310,7 @@ def dashboard(request: Request, m: str = ""):
 <div class="top"><h1>Admin</h1>
   <form method="post" action="/admin/logout"><button class="plain small">Log out</button></form></div>
 {flash}
+<p><a href='/admin/leaderboard'><strong>Leaderboard</strong></a></p>
 {event_card}
 {roll_card}
 {cp_card}
@@ -420,3 +422,55 @@ def draws_page(request: Request):
         f"<div class='card'><p class='muted'>{len(rows)} draw(s), newest first.</p>{draws_table(rows)}</div>"
     )
     return page("All draws", body)
+
+
+@router.get("/leaderboard")
+def leaderboard_page(request: Request):
+    gate = need_admin(request)
+    if gate:
+        return gate
+
+    lb = ranking.leaderboard(store.read_json(store.DATA))
+    total = lb["total"]
+
+    notes = ""
+    if total < 5:
+        notes += "<div class='err'>Hands are ranked on 5 cards, so you need at least 5 checkpoints for this to work.</div>"
+
+    ranked_rows = ""
+    for r in lb["ranked"]:
+        pos = f"{'=' if r['tied'] else ''}{r['position']}"
+        best_cards = "".join(card_html(c) for c in r["best"]["cards"])
+        used = set(r["best"]["cards"])
+        others = [c for c in r["cards"] if c not in used]
+        extra = " <span class='muted'>also: " + "".join(card_html(c) for c in others) + "</span>" if others else ""
+        so_far = "" if r["count"] >= total else f" <span class='muted'>({r['count']}/{total} cards so far)</span>"
+        ranked_rows += (
+            f"<tr><td><strong>{esc(pos)}</strong></td><td>{esc(r['boat_id'])} {esc(r['boat'])}</td>"
+            f"<td><strong>{esc(r['description'])}</strong>{so_far}</td><td>{best_cards}{extra}</td></tr>"
+        )
+    if ranked_rows:
+        ranked_html = (
+            "<div class='scroll'><table><tr><th>Pos</th><th>Boat</th><th>Hand</th><th>Cards</th></tr>"
+            f"{ranked_rows}</table></div>"
+            "<p class='muted'>= means exactly tied. Suits never break a tie.</p>"
+        )
+    else:
+        ranked_html = "<p class='muted'>No boat has 5 cards yet.</p>"
+
+    collecting_rows = "".join(
+        f"<tr><td>{esc(r['boat_id'])} {esc(r['boat'])}</td><td>{r['count']}/{total}</td>"
+        f"<td>{''.join(card_html(c) for c in r['cards']) or '<span class=muted>none</span>'}</td></tr>"
+        for r in lb["collecting"]
+    )
+    collecting_html = (
+        "<div class='card'><h2>Still collecting</h2><div class='scroll'><table>"
+        f"<tr><th>Boat</th><th>Cards</th><th>Hand so far</th></tr>{collecting_rows}</table></div></div>"
+        if collecting_rows else ""
+    )
+
+    body = (
+        "<div class='top'><h1>Leaderboard</h1><a href='/admin'>Back</a></div>"
+        f"{notes}<div class='card'><h2>Ranked</h2>{ranked_html}</div>{collecting_html}"
+    )
+    return page("Leaderboard", body)
